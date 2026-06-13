@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Golden Boot Predictor — FIFA World Cup On-Chain Picks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+<style>
+  :root{
+    --pitch:#0c3b2e;
+    --pitch-line: rgba(245,245,240,0.06);
+    --night:#08141c;
+    --panel:#0f2a26;
+    --gold:#e8b94d;
+    --gold-soft:#f6d98a;
+    --chalk:#f4f1e6;
+    --teamA:#3e7cb1;
+    --teamB:#c1502e;
+    --mono: 'JetBrains Mono', monospace;
+    --display:'Oswald', sans-serif;
+    --body:'Work Sans', sans-serif;
+  }
+
+  *{ box-sizing:border-box; }
+
+  body{
+    margin:0;
+    font-family:var(--body);
+    color:var(--chalk);
+    background:
+      radial-gradient(circle at 50% -10%, rgba(232,185,77,0.10), transparent 45%),
+      repeating-linear-gradient(180deg, var(--pitch) 0px, var(--pitch) 60px, #0e4334 60px, #0e4334 120px),
+      var(--night);
+    min-height:100vh;
+  }
+
+  /* faint pitch lines overlay */
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background-image:
+      linear-gradient(var(--pitch-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--pitch-line) 1px, transparent 1px);
+    background-size: 80px 80px;
+    z-index:0;
+  }
+
+  .wrap{ position:relative; z-index:1; max-width:1080px; margin:0 auto; padding:28px 18px 80px; }
+
+  /* ---------- header / scoreboard ---------- */
+  header{
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;
+    padding:18px 22px;
+    border:1px solid rgba(232,185,77,0.25);
+    border-radius:14px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.18));
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+  }
+  .brand{ display:flex; align-items:center; gap:14px; }
+  .brand .crest{
+    width:46px; height:46px; border-radius:10px;
+    background:conic-gradient(from 45deg, var(--gold), #fff7e0, var(--gold));
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--display); font-weight:700; color:var(--night); font-size:20px;
+    box-shadow: inset 0 0 0 2px rgba(8,20,28,0.3);
+  }
+  .brand h1{
+    font-family:var(--display); font-weight:700; letter-spacing:0.06em;
+    font-size:22px; margin:0; text-transform:uppercase;
+  }
+  .brand p{ margin:2px 0 0; font-size:12.5px; color:rgba(244,241,230,0.6); letter-spacing:0.04em;}
+
+  .net-pill{
+    font-family:var(--mono); font-size:12px; padding:7px 12px; border-radius:999px;
+    background:rgba(0,0,0,0.25); border:1px solid rgba(232,185,77,0.25);
+    display:flex; align-items:center; gap:8px;
+  }
+  .net-dot{ width:8px; height:8px; border-radius:50%; background:#5fd38a; box-shadow:0 0 8px #5fd38a;}
+  .net-dot.off{ background:#e06a5a; box-shadow:0 0 8px #e06a5a;}
+
+  .connect-btn, .action-btn, .admin-btn{
+    font-family:var(--display); text-transform:uppercase; letter-spacing:0.06em;
+    border:none; border-radius:10px; cursor:pointer;
+    transition: transform .12s ease, box-shadow .12s ease, opacity .12s ease;
+  }
+  .connect-btn{
+    padding:11px 20px; font-size:13px; font-weight:600;
+    background:linear-gradient(180deg, var(--gold-soft), var(--gold));
+    color:var(--night);
+    box-shadow: 0 4px 0 rgba(0,0,0,0.25);
+  }
+  .connect-btn:hover{ transform: translateY(-2px); }
+  .connect-btn:active{ transform: translateY(1px); box-shadow:0 2px 0 rgba(0,0,0,0.25); }
+  .connect-btn:disabled{ opacity:0.6; cursor:default; transform:none; }
+
+  /* ---------- intro / setup ---------- */
+  .setup{
+    margin-top:22px; padding:18px 20px; border-radius:14px;
+    background:rgba(8,20,28,0.55); border:1px dashed rgba(232,185,77,0.35);
+    font-family:var(--mono); font-size:13px; line-height:1.6; color:rgba(244,241,230,0.85);
+  }
+  .setup b{ color:var(--gold); }
+  .setup input{
+    width:100%; margin-top:8px; padding:9px 11px; border-radius:8px;
+    background:rgba(0,0,0,0.35); border:1px solid rgba(232,185,77,0.3);
+    color:var(--chalk); font-family:var(--mono); font-size:12.5px;
+  }
+
+  /* ---------- section titles ---------- */
+  .section-title{
+    margin:34px 0 16px; display:flex; align-items:center; gap:12px;
+  }
+  .section-title h2{
+    font-family:var(--display); text-transform:uppercase; letter-spacing:0.08em;
+    font-size:18px; font-weight:600; margin:0; color:var(--gold-soft);
+  }
+  .section-title .line{ flex:1; height:1px; background:linear-gradient(90deg, rgba(232,185,77,0.4), transparent); }
+
+  /* ---------- match cards ---------- */
+  .matches{ display:grid; grid-template-columns:repeat(auto-fill, minmax(300px,1fr)); gap:18px; }
+
+  .card{
+    background:linear-gradient(165deg, rgba(255,255,255,0.05), rgba(0,0,0,0.25));
+    border:1px solid rgba(232,185,77,0.18);
+    border-radius:16px; padding:18px; position:relative; overflow:hidden;
+  }
+  .card::after{
+    content:""; position:absolute; top:-40%; right:-30%; width:140px; height:140px;
+    background:radial-gradient(circle, rgba(232,185,77,0.18), transparent 70%);
+  }
+  .card-top{ display:flex; justify-content:space-between; align-items:center; font-family:var(--mono); font-size:11.5px; color:rgba(244,241,230,0.55); margin-bottom:10px;}
+  .status{ padding:3px 9px; border-radius:999px; font-size:10.5px; letter-spacing:0.05em; text-transform:uppercase; }
+  .status.open{ background:rgba(95,211,138,0.15); color:#9be8b8; border:1px solid rgba(95,211,138,0.35); }
+  .status.locked{ background:rgba(232,185,77,0.12); color:var(--gold-soft); border:1px solid rgba(232,185,77,0.3); }
+  .status.final{ background:rgba(225,225,225,0.1); color:#cfd6d4; border:1px solid rgba(225,225,225,0.2); }
+
+  .teams{ display:flex; align-items:center; justify-content:space-between; margin:8px 0 14px; }
+  .team{ flex:1; text-align:center; }
+  .team .dot{ width:34px; height:34px; border-radius:50%; margin:0 auto 6px; display:flex; align-items:center; justify-content:center; font-family:var(--display); font-weight:700; font-size:14px; color:#fff;}
+  .teamA-dot{ background:var(--teamA); }
+  .teamB-dot{ background:var(--teamB); }
+  .team-name{ font-family:var(--display); font-size:14px; font-weight:600; letter-spacing:0.03em; text-transform:uppercase; }
+  .vs{ font-family:var(--mono); font-size:12px; color:rgba(244,241,230,0.45); padding:0 10px; }
+
+  .pools{ display:flex; gap:8px; margin-bottom:14px; font-family:var(--mono); font-size:11px; color:rgba(244,241,230,0.6); }
+  .pool-chip{ flex:1; text-align:center; padding:6px 4px; border-radius:8px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.06); }
+  .pool-chip b{ display:block; font-size:13px; color:var(--gold-soft); margin-top:2px; font-family:var(--display);}
+
+  .choices{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:12px;}
+  .choice{
+    padding:10px 4px; border-radius:10px; border:1px solid rgba(232,185,77,0.25);
+    background:rgba(0,0,0,0.2); color:var(--chalk); font-family:var(--display);
+    font-size:12px; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; text-align:center;
+    transition: all .12s ease;
+  }
+  .choice:hover{ border-color:var(--gold); background:rgba(232,185,77,0.1); }
+  .choice.selected{ background:var(--gold); color:var(--night); border-color:var(--gold); font-weight:700; }
+  .choice:disabled{ opacity:0.35; cursor:not-allowed; }
+
+  .stake-row{ display:flex; gap:8px; margin-bottom:10px; }
+  .stake-row input{
+    flex:1; padding:10px 12px; border-radius:10px; border:1px solid rgba(232,185,77,0.25);
+    background:rgba(0,0,0,0.25); color:var(--chalk); font-family:var(--mono); font-size:13px;
+  }
+  .action-btn{
+    width:100%; padding:12px; font-size:13px; font-weight:600;
+    background:linear-gradient(180deg, var(--gold-soft), var(--gold)); color:var(--night);
+    box-shadow:0 4px 0 rgba(0,0,0,0.25);
+  }
+  .action-btn:hover{ transform: translateY(-2px); }
+  .action-btn:disabled{ opacity:0.4; cursor:not-allowed; transform:none; background:#5d6661; }
+
+  .your-pick{ margin-top:10px; font-family:var(--mono); font-size:11.5px; color:rgba(244,241,230,0.65); border-top:1px dashed rgba(255,255,255,0.1); padding-top:10px;}
+  .your-pick b{ color:var(--gold-soft); }
+
+  .claim-row{ margin-top:10px; display:flex; gap:8px; }
+  .claim-row .action-btn{ background:linear-gradient(180deg,#7fe3a8,#46b876); }
+
+  /* ---------- admin ---------- */
+  .admin{
+    margin-top:14px; padding:18px; border-radius:14px;
+    background:rgba(8,20,28,0.55); border:1px solid rgba(232,185,77,0.2);
+  }
+  .admin h3{ font-family:var(--display); text-transform:uppercase; letter-spacing:0.06em; font-size:14px; margin:0 0 12px; color:var(--gold-soft);}
+  .admin-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:12px;}
+  .admin-grid input{
+    padding:10px 12px; border-radius:8px; border:1px solid rgba(232,185,77,0.25);
+    background:rgba(0,0,0,0.25); color:var(--chalk); font-family:var(--mono); font-size:12.5px;
+  }
+  .admin-btn{
+    padding:10px 18px; font-size:12.5px; font-weight:600;
+    background:rgba(232,185,77,0.15); color:var(--gold-soft); border:1px solid rgba(232,185,77,0.4);
+  }
+  .admin-btn:hover{ background:rgba(232,185,77,0.25); }
+  .resolve-grid{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;}
+  .resolve-grid select, .resolve-grid input{
+    padding:9px 10px; border-radius:8px; border:1px solid rgba(232,185,77,0.25);
+    background:rgba(0,0,0,0.25); color:var(--chalk); font-family:var(--mono); font-size:12.5px;
+  }
+
+  /* ---------- toast / log ---------- */
+  #log{
+    position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+    max-width:90%; width:520px; font-family:var(--mono); font-size:12px;
+    background:rgba(8,20,28,0.92); border:1px solid rgba(232,185,77,0.35);
+    border-radius:10px; padding:10px 14px; color:var(--chalk);
+    display:none; box-shadow:0 10px 30px rgba(0,0,0,0.5); z-index:50;
+  }
+  #log.show{ display:block; }
+  #log a{ color:var(--gold-soft); }
+
+  .empty{ font-family:var(--mono); font-size:13px; color:rgba(244,241,230,0.55); text-align:center; padding:30px 0; }
+
+  footer{ text-align:center; margin-top:50px; font-family:var(--mono); font-size:11px; color:rgba(244,241,230,0.35); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="crest">⚽</div>
+      <div>
+        <h1>Golden Boot Predictor</h1>
+        <p>On-chain match picks · Base Network</p>
+      </div>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <div class="net-pill"><span class="net-dot off" id="netDot"></span><span id="netLabel">Not connected</span></div>
+      <button class="connect-btn" id="connectBtn">Connect Wallet</button>
+    </div>
+  </header>
+
+  <div class="setup" id="setupBox">
+    <div><b>Setup:</b> paste your deployed contract address below (after deploying <code>WorldCupPredictor.sol</code> on Remix &amp; verifying on Basescan).</div>
+    <input id="contractAddrInput" placeholder="0xYourDeployedContractAddress" />
+    <div style="margin-top:8px;">Owner wallet on record: <b>0x9BbE3f747011fEe98DD86DF9eea9DD92FFA89Bac</b> — connect with this wallet to see the admin panel.</div>
+  </div>
+
+  <div class="section-title"><h2>Match Predictions</h2><div class="line"></div></div>
+  <div class="matches" id="matches">
+    <div class="empty">Connect your wallet and set the contract address to load matches.</div>
+  </div>
+
+  <div class="section-title"><h2>Admin Panel</h2><div class="line"></div></div>
+  <div class="admin" id="adminPanel" style="display:none;">
+    <h3>Create Match</h3>
+    <div class="admin-grid">
+      <input id="newTeamA" placeholder="Team A (e.g. Brazil)" />
+      <input id="newTeamB" placeholder="Team B (e.g. Argentina)" />
+      <input id="newKickoff" type="datetime-local" />
+    </div>
+    <button class="admin-btn" id="createMatchBtn">+ Create Match</button>
+
+    <h3 style="margin-top:22px;">Set Result</h3>
+    <div class="resolve-grid">
+      <input id="resolveMatchId" type="number" min="0" placeholder="Match ID" style="width:100px;" />
+      <select id="resolveOutcome">
+        <option value="1">Team A wins</option>
+        <option value="2">Team B wins</option>
+        <option value="3">Draw</option>
+      </select>
+      <button class="admin-btn" id="resolveBtn">Set Result</button>
+    </div>
+
+    <h3 style="margin-top:22px;">Withdraw Fees</h3>
+    <div class="resolve-grid">
+      <span id="feeBalance" style="font-family:var(--mono); font-size:12.5px;">Accumulated fees: —</span>
+      <button class="admin-btn" id="withdrawBtn">Withdraw to my wallet</button>
+    </div>
+  </div>
+
+  <footer>Every prediction sends a real transaction on Base. Always verify the contract address on Basescan before staking funds.</footer>
+</div>
+
+<div id="log"></div>
+
+<script>
+/* ------------------------------------------------------------------ */
+/*  CONFIG                                                              */
+/* ------------------------------------------------------------------ */
+const OWNER_ADDRESS = "0x9BbE3f747011fEe98DD86DF9eea9DD92FFA89Bac";
+
+// Base mainnet = 8453, Base Sepolia testnet = 84532
+const TARGET_CHAIN_ID = 8453;
+const TARGET_CHAIN_HEX = "0x" + TARGET_CHAIN_ID.toString(16);
+
+const CONTRACT_ABI = [
+  "function owner() view returns (address)",
+  "function predictionFee() view returns (uint256)",
+  "function ownerFeePercent() view returns (uint256)",
+  "function accumulatedFees() view returns (uint256)",
+  "function matchCount() view returns (uint256)",
+  "function getMatch(uint256) view returns (string teamA, string teamB, uint256 kickoff, uint8 result, bool resolved, uint256 totalPool)",
+  "function getOutcomePool(uint256,uint8) view returns (uint256)",
+  "function getPrediction(uint256,address) view returns (uint8 outcome, uint256 amount, bool claimed)",
+  "function previewReward(uint256,address) view returns (uint256)",
+  "function predict(uint256 matchId, uint8 outcome) payable",
+  "function claimReward(uint256 matchId)",
+  "function createMatch(string teamA, string teamB, uint256 kickoff)",
+  "function setResult(uint256 matchId, uint8 result)",
+  "function withdrawFees(address to)"
+];
+
+let provider, signer, userAddress, contract, contractAddress;
+const selections = {}; // matchId -> outcome
+
+/* ------------------------------------------------------------------ */
+/*  HELPERS                                                             */
+/* ------------------------------------------------------------------ */
+function log(msg, link){
+  const el = document.getElementById('log');
+  el.innerHTML = msg + (link ? ` — <a href="${link}" target="_blank">view on Basescan ↗</a>` : '');
+  el.classList.add('show');
+  clearTimeout(window.__logTimer);
+  window.__logTimer = setTimeout(()=>el.classList.remove('show'), 9000);
+}
+
+function explorerTx(hash){
+  const base = TARGET_CHAIN_ID === 8453 ? "https://basescan.org/tx/" : "https://sepolia.basescan.org/tx/";
+  return base + hash;
+}
+
+function outcomeLabel(n){
+  return n === 1 ? "Team A" : n === 2 ? "Team B" : n === 3 ? "Draw" : "Pending";
+}
+
+function fmtEth(wei){
+  return parseFloat(ethers.utils.formatEther(wei)).toFixed(4);
+}
+
+/* ------------------------------------------------------------------ */
+/*  WALLET CONNECTION                                                   */
+/* ------------------------------------------------------------------ */
+document.getElementById('connectBtn').addEventListener('click', connectWallet);
+document.getElementById('contractAddrInput').addEventListener('change', (e)=>{
+  contractAddress = e.target.value.trim();
+  if(signer && contractAddress){ initContract(); }
+});
+
+async function connectWallet(){
+  if(!window.ethereum){
+    log("No wallet found. Install MetaMask or Coinbase Wallet to continue.");
+    return;
+  }
+  try{
+    provider = new ethers.providers.Web3Provider(window.ethereum, "any");
+    await provider.send("eth_requestAccounts", []);
+
+    const net = await provider.getNetwork();
+    if(net.chainId !== TARGET_CHAIN_ID){
+      try{
+        await window.ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: TARGET_CHAIN_HEX }],
+        });
+      }catch(switchErr){
+        if(switchErr.code === 4902){
+          await window.ethereum.request({
+            method: "wallet_addEthereumChain",
+            params: [{
+              chainId: TARGET_CHAIN_HEX,
+              chainName: "Base",
+              nativeCurrency: { name:"ETH", symbol:"ETH", decimals:18 },
+              rpcUrls: ["https://mainnet.base.org"],
+              blockExplorerUrls: ["https://basescan.org"]
+            }],
+          });
+        }
+      }
+      provider = new ethers.providers.Web3Provider(window.ethereum, "any");
+    }
+
+    signer = provider.getSigner();
+    userAddress = await signer.getAddress();
+
+    document.getElementById('netDot').classList.remove('off');
+    document.getElementById('netLabel').textContent = userAddress.slice(0,6)+"…"+userAddress.slice(-4);
+    document.getElementById('connectBtn').textContent = "Connected";
+    document.getElementById('connectBtn').disabled = true;
+
+    if(contractAddress){ initContract(); }
+
+    window.ethereum.on('accountsChanged', ()=>window.location.reload());
+    window.ethereum.on('chainChanged', ()=>window.location.reload());
+  }catch(err){
+    log("Connection failed: " + (err.message || err));
+  }
+}
+
+async function initContract(){
+  if(!ethers.utils.isAddress(contractAddress)){
+    log("That doesn't look like a valid contract address.");
+    return;
+  }
+  contract = new ethers.Contract(contractAddress, CONTRACT_ABI, signer);
+  document.getElementById('setupBox').style.display = 'none';
+
+  // Show admin panel if connected wallet is the owner
+  try{
+    const ownerOnChain = await contract.owner();
+    if(userAddress.toLowerCase() === ownerOnChain.toLowerCase()){
+      document.getElementById('adminPanel').style.display = 'block';
+      refreshFeeBalance();
+    }
+  }catch(e){ /* contract not reachable yet */ }
+
+  loadMatches();
+}
+
+/* ------------------------------------------------------------------ */
+/*  LOAD & RENDER MATCHES                                               */
+/* ------------------------------------------------------------------ */
+async function loadMatches(){
+  const wrap = document.getElementById('matches');
+  wrap.innerHTML = '<div class="empty">Loading matches…</div>';
+
+  try{
+    const count = (await contract.matchCount()).toNumber();
+    if(count === 0){
+      wrap.innerHTML = '<div class="empty">No matches yet. The owner can create the first one in the Admin Panel below.</div>';
+      return;
+    }
+
+    wrap.innerHTML = '';
+    for(let i=0; i<count; i++){
+      const m = await contract.getMatch(i);
+      const [teamA, teamB, kickoff, result, resolved, totalPool] = m;
+
+      const poolA = await contract.getOutcomePool(i, 1);
+      const poolB = await contract.getOutcomePool(i, 2);
+      const poolD = await contract.getOutcomePool(i, 3);
+
+      let myPrediction = null, myReward = ethers.BigNumber.from(0);
+      if(userAddress){
+        myPrediction = await contract.getPrediction(i, userAddress);
+        if(resolved) myReward = await contract.previewReward(i, userAddress);
+      }
+
+      wrap.appendChild(renderCard(i, {teamA, teamB, kickoff, result, resolved, totalPool, poolA, poolB, poolD, myPrediction, myReward}));
+    }
+  }catch(err){
+    wrap.innerHTML = `<div class="empty">Couldn't load matches. Double-check the contract address and network.</div>`;
+    console.error(err);
+  }
+}
+
+function renderCard(id, d){
+  const now = Math.floor(Date.now()/1000);
+  const kickoffNum = d.kickoff.toNumber();
+  const isOpen = !d.resolved && now < kickoffNum;
+  const isLocked = !d.resolved && now >= kickoffNum;
+
+  const card = document.createElement('div');
+  card.className = 'card';
+
+  let statusHtml;
+  if(d.resolved){
+    statusHtml = `<span class="status final">Final · ${outcomeLabel(d.result)}</span>`;
+  } else if(isLocked){
+    statusHtml = `<span class="status locked">Kicked off · Locked</span>`;
+  } else {
+    statusHtml = `<span class="status open">Open</span>`;
+  }
+
+  card.innerHTML = `
+    <div class="card-top">
+      <span>MATCH #${id} · ${new Date(kickoffNum*1000).toLocaleString()}</span>
+      ${statusHtml}
+    </div>
+    <div class="teams">
+      <div class="team">
+        <div class="dot teamA-dot">A</div>
+        <div class="team-name">${escapeHtml(d.teamA)}</div>
+      </div>
+      <div class="vs">VS</div>
+      <div class="team">
+        <div class="dot teamB-dot">B</div>
+        <div class="team-name">${escapeHtml(d.teamB)}</div>
+      </div>
+    </div>
+    <div class="pools">
+      <div class="pool-chip">Team A<br><b>${fmtEth(d.poolA)}</b></div>
+      <div class="pool-chip">Draw<br><b>${fmtEth(d.poolD)}</b></div>
+      <div class="pool-chip">Team B<br><b>${fmtEth(d.poolB)}</b></div>
+    </div>
+    <div class="choices">
+      <button class="choice" data-outcome="1" ${!isOpen?'disabled':''}>${escapeHtml(d.teamA)}</button>
+      <button class="choice" data-outcome="3" ${!isOpen?'disabled':''}>Draw</button>
+      <button class="choice" data-outcome="2" ${!isOpen?'disabled':''}>${escapeHtml(d.teamB)}</button>
+    </div>
+    <div class="stake-row">
+      <input type="number" min="0" step="0.0001" placeholder="Stake in ETH (e.g. 0.0005)" class="stakeInput" ${!isOpen?'disabled':''}/>
+    </div>
+    <button class="action-btn predictBtn" ${!isOpen?'disabled':''}>Place Prediction</button>
+    <div class="your-pick" id="pick-${id}"></div>
+  `;
+
+  // choice buttons
+  card.querySelectorAll('.choice').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      card.querySelectorAll('.choice').forEach(b=>b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selections[id] = parseInt(btn.dataset.outcome);
+    });
+  });
+
+  // predict button
+  card.querySelector('.predictBtn').addEventListener('click', ()=>placePrediction(id, card));
+
+  // your pick / claim section
+  const pickEl = card.querySelector(`#pick-${id}`);
+  if(d.myPrediction && d.myPrediction.amount.gt(0)){
+    pickEl.innerHTML = `You picked <b>${outcomeLabel(d.myPrediction.outcome)}</b> with <b>${fmtEth(d.myPrediction.amount)} ETH</b>.`;
+    if(d.resolved){
+      if(d.myPrediction.outcome === d.result && !d.myPrediction.claimed){
+        pickEl.innerHTML += `<div class="claim-row"><button class="action-btn">Claim ${fmtEth(d.myReward)} ETH</button></div>`;
+        pickEl.querySelector('.claim-row .action-btn').addEventListener('click', ()=>claimReward(id));
+      } else if(d.myPrediction.claimed){
+        pickEl.innerHTML += `<div style="margin-top:6px;">✅ Reward already claimed.</div>`;
+      } else if(d.myPrediction.outcome !== d.result){
+        pickEl.innerHTML += `<div style="margin-top:6px;">Result was ${outcomeLabel(d.result)} — no reward this time. ⚽</div>`;
+      }
+    }
+  }
+
+  return card;
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ------------------------------------------------------------------ */
+/*  TRANSACTIONS — every one is a real Base tx                         */
+/* ------------------------------------------------------------------ */
+async function placePrediction(id, card){
+  const outcome = selections[id];
+  if(!outcome){ log("Pick Team A, Team B, or Draw first."); return; }
+
+  const stakeStr = card.querySelector('.stakeInput').value;
+  if(!stakeStr || parseFloat(stakeStr) <= 0){ log("Enter a stake amount in ETH."); return; }
+
+  const btn = card.querySelector('.predictBtn');
+  btn.disabled = true; btn.textContent = "Confirm in wallet…";
+
+  try{
+    const value = ethers.utils.parseEther(stakeStr);
+    const tx = await contract.predict(id, outcome, { value });
+    log(`Prediction submitted… waiting for confirmation.`, explorerTx(tx.hash));
+    btn.textContent = "Confirming on Base…";
+    await tx.wait();
+    log(`Prediction confirmed for Match #${id}!`, explorerTx(tx.hash));
+    loadMatches();
+  }catch(err){
+    log("Transaction failed: " + (err.reason || err.message || err));
+    btn.disabled = false; btn.textContent = "Place Prediction";
+  }
+}
+
+async function claimReward(id){
+  try{
+    const tx = await contract.claimReward(id);
+    log(`Claiming reward… waiting for confirmation.`, explorerTx(tx.hash));
+    await tx.wait();
+    log(`Reward claimed for Match #${id}!`, explorerTx(tx.hash));
+    loadMatches();
+  }catch(err){
+    log("Claim failed: " + (err.reason || err.message || err));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  ADMIN ACTIONS                                                       */
+/* ------------------------------------------------------------------ */
+document.getElementById('createMatchBtn').addEventListener('click', async ()=>{
+  const teamA = document.getElementById('newTeamA').value.trim();
+  const teamB = document.getElementById('newTeamB').value.trim();
+  const kickoffVal = document.getElementById('newKickoff').value;
+  if(!teamA || !teamB || !kickoffVal){ log("Fill in both team names and a kickoff time."); return; }
+
+  const kickoffUnix = Math.floor(new Date(kickoffVal).getTime()/1000);
+  try{
+    const tx = await contract.createMatch(teamA, teamB, kickoffUnix);
+    log(`Creating match ${teamA} vs ${teamB}…`, explorerTx(tx.hash));
+    await tx.wait();
+    log(`Match created!`, explorerTx(tx.hash));
+    loadMatches();
+  }catch(err){
+    log("Failed to create match: " + (err.reason || err.message || err));
+  }
+});
+
+document.getElementById('resolveBtn').addEventListener('click', async ()=>{
+  const matchId = document.getElementById('resolveMatchId').value;
+  const outcome = document.getElementById('resolveOutcome').value;
+  if(matchId === ''){ log("Enter a match ID."); return; }
+
+  try{
+    const tx = await contract.setResult(matchId, outcome);
+    log(`Setting result for Match #${matchId}…`, explorerTx(tx.hash));
+    await tx.wait();
+    log(`Result recorded!`, explorerTx(tx.hash));
+    loadMatches();
+  }catch(err){
+    log("Failed to set result: " + (err.reason || err.message || err));
+  }
+});
+
+document.getElementById('withdrawBtn').addEventListener('click', async ()=>{
+  try{
+    const tx = await contract.withdrawFees(userAddress);
+    log(`Withdrawing fees…`, explorerTx(tx.hash));
+    await tx.wait();
+    log(`Fees withdrawn!`, explorerTx(tx.hash));
+    refreshFeeBalance();
+  }catch(err){
+    log("Withdraw failed: " + (err.reason || err.message || err));
+  }
+});
+
+async function refreshFeeBalance(){
+  try{
+    const bal = await contract.accumulatedFees();
+    document.getElementById('feeBalance').textContent = `Accumulated fees: ${fmtEth(bal)} ETH`;
+  }catch(e){}
+}
+</script>
+</body>
+</html>
